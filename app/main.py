@@ -704,7 +704,7 @@ def index_preview() -> dict:
             rel = str(path.resolve().relative_to(archive_root()))
             if is_new:
                 new_files.append(rel)
-            if path.suffix.lower() == ".pdf":
+            if path.suffix.lower() in {".pdf", ".djvu", ".djv"}:
                 pages = extract_pages(path)
                 chars = sum(len((part.get("text") or "").strip()) for part in pages)
                 if chars < 50:

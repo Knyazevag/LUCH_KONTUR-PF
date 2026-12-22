@@ -8,9 +8,24 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+import config
 from paths import OCR_CACHE
+from rag import ingest
 
-SUPPORTED = {".pdf", ".docx", ".dotx", ".txt", ".md", ".csv", ".xls", ".xlsx"}
+SUPPORTED = {
+    ".pdf",
+    ".docx",
+    ".dotx",
+    ".txt",
+    ".md",
+    ".csv",
+    ".xls",
+    ".xlsx",
+    ".djvu",
+    ".djv",
+    ".eml",
+    ".msg",
+}
 
 
 def extract_text(path: Path) -> str:
@@ -18,14 +33,25 @@ def extract_text(path: Path) -> str:
 
 
 def extract_pages(path: Path) -> list[dict]:
-    """Return [{'page': int|None, 'text': str}]. Page is set only for PDF."""
+    """Return [{'page': int|None, 'text': str}]. Page is set for PDF and DjVu."""
     suffix = path.suffix.lower()
     if suffix == ".pdf":
         return _extract_pdf_pages(path)
-    text = ""
+    if suffix in {".djvu", ".djv"}:
+        return _normalize_pages(ingest.extract_djvu_pages(path, use_docling=config.USE_DOCLING))
+    if suffix == ".eml":
+        return _normalize_pages(ingest.extract_eml(path), keep_page=False)
+    if suffix == ".msg":
+        return _normalize_pages(ingest.extract_msg(path), keep_page=False)
     if suffix in {".docx", ".dotx"}:
+        rich = _normalize_pages(ingest.extract_docx_rich(path), keep_page=False)
+        if rich:
+            return rich
         text = _extract_docx(path)
-    elif suffix in {".txt", ".md", ".csv"}:
+        text = (text or "").strip()
+        return [{"page": None, "text": text}] if text else []
+    text = ""
+    if suffix in {".txt", ".md", ".csv"}:
         text = _extract_plain(path)
     elif suffix == ".xlsx":
         text = _extract_xlsx(path)
@@ -33,6 +59,22 @@ def extract_pages(path: Path) -> list[dict]:
         text = _extract_xls(path)
     text = (text or "").strip()
     return [{"page": None, "text": text}] if text else []
+
+
+def _normalize_pages(pages: list[dict], *, keep_page: bool = True) -> list[dict]:
+    out: list[dict] = []
+    for part in pages or []:
+        text = (part.get("text") or "").strip()
+        if not text:
+            continue
+        page = part.get("page", part.get("page_num"))
+        out.append(
+            {
+                "page": page if keep_page and isinstance(page, int) else None,
+                "text": text,
+            }
+        )
+    return out
 
 
 def _extract_plain(path: Path) -> str:
@@ -93,10 +135,6 @@ def _ocr_pdf_to_cache(path: Path) -> Path | None:
     return None
 
 
-def _extract_pdf(path: Path) -> str:
-    return "\n".join(part["text"] for part in _extract_pdf_pages(path))
-
-
 def _pages_from_pdftotext(text: str) -> list[dict]:
     raw_pages = (text or "").split("\f")
     pages = []
@@ -107,18 +145,39 @@ def _pages_from_pdftotext(text: str) -> list[dict]:
     return pages
 
 
-def _extract_pdf_pages(path: Path) -> list[dict]:
+def _live_pdf_pages(path: Path) -> list[dict]:
     text = _pdftotext(path)
     if len(text.strip()) >= 50:
         pages = _pages_from_pdftotext(text)
         return pages or ([{"page": 1, "text": text.strip()}] if text.strip() else [])
     ocr_path = _ocr_pdf_to_cache(path)
     if ocr_path is None:
-        pages = _pages_from_pdftotext(text)
-        return pages
+        return _pages_from_pdftotext(text)
     ocr_text = _pdftotext(ocr_path) or text
     pages = _pages_from_pdftotext(ocr_text)
     return pages or ([{"page": 1, "text": ocr_text.strip()}] if ocr_text.strip() else [])
+
+
+def _extract_pdf_pages(path: Path) -> list[dict]:
+    pages: list[dict] = []
+    if config.USE_DOCLING:
+        pages = _normalize_pages(ingest.extract_pdf_docling(path))
+    if not pages:
+        pages = _live_pdf_pages(path)
+        if pages and config.FIGURE_OCR_ENABLED:
+            as_old = [{"page_num": part["page"] or 1, "text": part["text"]} for part in pages]
+            enriched = ingest._enrich_pdf_pages(path, as_old)
+            pages = _normalize_pages(enriched)
+    elif config.TABLE_ROWS_INLINE:
+        from rag import table_extract
+
+        for part in pages:
+            part["text"] = table_extract.append_row_docs_block(
+                part["text"],
+                {"file_name": path.name, "page_num": part.get("page")},
+                max_rows=config.TABLE_ROWS_INLINE_MAX,
+            )
+    return pages
 
 
 def _extract_docx(path: Path) -> str:

@@ -8,7 +8,7 @@
 
 | Путь | Содержание |
 |------|------------|
-| `app/` | Код приложения, шаблон страницы, стили |
+| `app/` | Код приложения, шаблон страницы, стили, модули извлечения DjVu, таблиц, рисунков и почты |
 | `scripts/` | Запуск UI, открытие браузера, установка службы и автозапуска, настройка Ollama |
 | `deploy/` | Шаблоны user systemd unit и desktop-автозапуска |
 | `docs/INSTRUKCIYA.md` | Инструкция пользователя |
@@ -24,11 +24,13 @@
 - Содержимое `archive/` — рабочие документы организации.
 - Живой индекс SQLite, кэш OCR, эмбеддинги и `project-history.json`.
 - Готовые файлы в `exports/` и журналы в `logs/`.
-- Веса моделей Ollama.
+- Веса моделей Ollama и кэш моделей Docling.
 - Виртуальное окружение `app/.venv` — установщик создаёт его заново.
 - Секреты, SSH-ключи, настройки Cursor и хранилища агентов.
 
 После установки положите документы в `archive/` и нажмите **Индексировать новые документы**.
+
+Индексация читает PDF, DOCX, DOTX, TXT, MD, CSV, XLS, XLSX, DJVU, DJV, EML и MSG. Для PDF сохраняются таблицы (Docling) и подписи рисунков или графиков. DjVu читается через `djvutxt`, сканы — через `ddjvu` и OCR.
 
 ## Требования к компьютеру
 
@@ -37,6 +39,7 @@
 - Ubuntu 24.04
 - NVIDIA GPU (на исходной машине RTX A4000 16 ГБ) с рабочим драйвером, `nvidia-smi`
 - Python 3.12
+- Пакеты из `packages-apt.txt`, включая `djvulibre-bin`, Tesseract rus+eng и `ocrmypdf`
 - Ollama
 - Для статьи используется контекст до 40960 токенов; на GPU меньшего объёма этот режим может не поместиться
 
@@ -65,7 +68,7 @@ chmod +x install.sh scripts/*.sh
 
 1. Ставит пакеты из `packages-apt.txt` (`sudo apt-get`).
 2. Копирует дерево в корень установки, если запуск идёт не из него.
-3. Создаёт `app/.venv` и ставит `requirements.txt`.
+3. Создаёт `app/.venv` и ставит `requirements.txt`, включая PyMuPDF, Docling и extract-msg.
 4. Ставит user-службу Ollama на `127.0.0.1:11434`, если Ollama уже есть в системе.
 5. Ставит user-службу `kontur-assistant.service` и автозапуск браузера.
 
@@ -136,7 +139,9 @@ scripts/run-assistant-ui.sh
 systemctl --user stop kontur-assistant.service
 ```
 
-Документы кладите в `$HOME/KONTUR/archive` (или в `archive/` выбранного `--prefix`). Инструкция пользователя: [docs/INSTRUKCIYA.md](docs/INSTRUKCIYA.md).
+Документы кладите в `$HOME/KONTUR/archive` (или в `archive/` выбранного `--prefix`). Поддерживаются PDF, DOCX, DOTX, TXT, MD, CSV, XLS, XLSX, DJVU, DJV, EML и MSG. Инструкция пользователя: [docs/INSTRUKCIYA.md](docs/INSTRUKCIYA.md).
+
+Первый разбор PDF через Docling может скачать модели Docling. Их нет в репозитории. После этого разбор идёт локально.
 
 ## Службы после входа в систему
 

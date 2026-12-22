@@ -19,7 +19,7 @@ unpaper
 pngquant
 jbig2dec
 
-# DjVu tools present on the live machine (djvutxt, ddjvu)
+# DjVu text and raster tools (djvutxt, ddjvu, djvused)
 djvulibre-bin
 
 # Present on the live machine; used by OCR/image helpers

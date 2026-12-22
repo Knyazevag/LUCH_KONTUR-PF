@@ -1,6 +1,7 @@
-# Pinned from the live KONTUR assistant venv (Python 3.12).
+# Pinned from the live KONTUR assistant venv (Python 3.12), plus the
+# extraction packages used by the older DjVu / table / figure / mail modules.
 # Direct runtime imports: fastapi, uvicorn, jinja2, python-docx, openpyxl,
-# xlrd, python-multipart.
+# xlrd, python-multipart, PyMuPDF, docling, extract-msg, Pillow.
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
@@ -23,3 +24,7 @@ typing_extensions==4.16.0
 typing-inspection==0.4.5
 uvicorn==0.58.0
 xlrd==2.0.2
+PyMuPDF==1.24.5
+docling==2.107.0
+extract-msg==0.55.0
+Pillow==11.0.0
