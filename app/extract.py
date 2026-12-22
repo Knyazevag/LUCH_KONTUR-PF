@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import subprocess
 import zipfile
 from pathlib import Path
@@ -28,12 +29,26 @@ SUPPORTED = {
 }
 
 
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def clean_extracted_text(text: str) -> str:
+    """Drop NUL and other non-text controls. Keep letters, newlines, and tabs."""
+    cleaned = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = _CONTROL_RE.sub("", cleaned)
+    return cleaned.strip()
+
+
 def extract_text(path: Path) -> str:
     return "\n".join(part["text"] for part in extract_pages(path) if part.get("text"))
 
 
 def extract_pages(path: Path) -> list[dict]:
     """Return [{'page': int|None, 'text': str}]. Page is set for PDF and DjVu."""
+    return _clean_pages(_extract_pages_raw(path))
+
+
+def _extract_pages_raw(path: Path) -> list[dict]:
     suffix = path.suffix.lower()
     if suffix == ".pdf":
         return _extract_pdf_pages(path)
@@ -47,8 +62,7 @@ def extract_pages(path: Path) -> list[dict]:
         rich = _normalize_pages(ingest.extract_docx_rich(path), keep_page=False)
         if rich:
             return rich
-        text = _extract_docx(path)
-        text = (text or "").strip()
+        text = clean_extracted_text(_extract_docx(path))
         return [{"page": None, "text": text}] if text else []
     text = ""
     if suffix in {".txt", ".md", ".csv"}:
@@ -57,14 +71,26 @@ def extract_pages(path: Path) -> list[dict]:
         text = _extract_xlsx(path)
     elif suffix == ".xls":
         text = _extract_xls(path)
-    text = (text or "").strip()
+    text = clean_extracted_text(text)
     return [{"page": None, "text": text}] if text else []
+
+
+def _clean_pages(pages: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    for part in pages or []:
+        text = clean_extracted_text(part.get("text") or "")
+        if not text:
+            continue
+        cleaned = dict(part)
+        cleaned["text"] = text
+        out.append(cleaned)
+    return out
 
 
 def _normalize_pages(pages: list[dict], *, keep_page: bool = True) -> list[dict]:
     out: list[dict] = []
     for part in pages or []:
-        text = (part.get("text") or "").strip()
+        text = clean_extracted_text(part.get("text") or "")
         if not text:
             continue
         page = part.get("page", part.get("page_num"))
