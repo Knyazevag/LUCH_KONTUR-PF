@@ -141,7 +141,17 @@ systemctl --user stop kontur-assistant.service
 
 Документы кладите в `$HOME/KONTUR/archive` (или в `archive/` выбранного `--prefix`). Поддерживаются PDF, DOCX, DOTX, TXT, MD, CSV, XLS, XLSX, DJVU, DJV, EML и MSG. Инструкция пользователя: [docs/INSTRUKCIYA.md](docs/INSTRUKCIYA.md).
 
-Первый разбор PDF через Docling может скачать модели Docling. Их нет в репозитории. После этого разбор идёт локально.
+## Модели Docling до перехода в офлайн
+
+Весов Docling в репозитории нет, они большие. Установщик один раз скачивает их в `models/docling` внутри каталога установки:
+
+```bash
+app/.venv/bin/docling-tools models download -o models/docling
+```
+
+`install.sh` выполняет эту команду сам. Пока машина ещё в сети, дождитесь окончания загрузки. После этого разбор PDF идёт локально, без интернета. Если модели не скачаны, таблицы PDF на офлайн-машине не разберутся.
+
+Также до офлайна нужны модели Ollama: `qwen3:14b-q4_K_M` и `bge-m3`.
 
 ## Службы после входа в систему
 

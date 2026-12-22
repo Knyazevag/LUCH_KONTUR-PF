@@ -15,5 +15,9 @@ fi
 export PYTHONPATH="$APP"
 export PATH="/usr/bin:/bin:$APP/.venv/bin"
 export KONTUR_ROOT="$ROOT"
+if [[ -d "$ROOT/models/docling" ]]; then
+  export DOCLING_ARTIFACTS_PATH="$ROOT/models/docling"
+  export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
+fi
 cd "$APP"
 exec "$UVICORN" main:app --host 127.0.0.1 --port 8000

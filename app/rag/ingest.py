@@ -361,6 +361,12 @@ def extract_msg(path: Path) -> list[dict]:
         return []
 
 
+def _useful_text(pages: list[dict]) -> str:
+    text = "\n".join((part.get("text") or "") for part in pages or [])
+    text = re.sub(r"<!--.*?-->", " ", text, flags=re.DOTALL)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def extract_djvu_pages(path: Path, *, use_docling: bool) -> list[dict]:
     if use_docling:
         pages = djvu_extract.extract_djvu_docling(
@@ -368,7 +374,7 @@ def extract_djvu_pages(path: Path, *, use_docling: bool) -> list[dict]:
             run_ocr_on_pdf=_run_ocr_on_pdf,
             extract_pdf_docling=extract_pdf_docling,
         )
-        if pages:
+        # A scan can come back as an image placeholder with no words.
+        if len(_useful_text(pages)) >= 20:
             return pages
-        # Docling path can return empty when Docling is absent; keep djvutxt/OCR.
     return djvu_extract.extract_djvu(path)

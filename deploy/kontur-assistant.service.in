@@ -8,6 +8,7 @@ Type=simple
 WorkingDirectory=@KONTUR_ROOT@/app
 Environment=KONTUR_ROOT=@KONTUR_ROOT@
 Environment=PYTHONPATH=@KONTUR_ROOT@/app
+Environment=DOCLING_ARTIFACTS_PATH=@KONTUR_ROOT@/models/docling
 Environment=PATH=/usr/bin:/bin:@KONTUR_ROOT@/app/.venv/bin
 ExecStart=@KONTUR_ROOT@/scripts/run-assistant-ui.sh
 Restart=on-failure

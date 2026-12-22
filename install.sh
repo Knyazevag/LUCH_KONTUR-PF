@@ -127,6 +127,8 @@ if [[ "$REPO_DIR" != "$PREFIX" ]]; then
   copy_tree "$REPO_DIR/docs" "$PREFIX/docs"
   cp -a "$REPO_DIR/requirements.txt" "$PREFIX/requirements.txt"
   cp -a "$REPO_DIR/packages-apt.txt" "$PREFIX/packages-apt.txt"
+  mkdir -p "$PREFIX/deploy"
+  cp -a "$REPO_DIR/deploy/torch-cpu-constraints.txt" "$PREFIX/deploy/torch-cpu-constraints.txt"
   cp -a "$REPO_DIR/README.md" "$PREFIX/README.md"
   cp -a "$REPO_DIR/install.sh" "$PREFIX/install.sh"
 fi
@@ -135,9 +137,22 @@ chmod +x "$PREFIX/install.sh" "$PREFIX/scripts/"*.sh
 touch "$PREFIX/archive/.gitkeep" "$PREFIX/index/.gitkeep" \
   "$PREFIX/index/ocr_cache/.gitkeep" "$PREFIX/exports/.gitkeep" "$PREFIX/logs/.gitkeep"
 
-python3 -m venv "$PREFIX/app/.venv"
-"$PREFIX/app/.venv/bin/python" -m pip install --upgrade pip
-"$PREFIX/app/.venv/bin/python" -m pip install -r "$PREFIX/requirements.txt"
+if ! python3 -m venv "$PREFIX/app/.venv"; then
+  echo "python3 -m venv failed. Install python3-venv (see packages-apt.txt) and rerun." >&2
+  exit 1
+fi
+VENV_PY="$PREFIX/app/.venv/bin/python"
+if ! "$VENV_PY" -m pip --version >/dev/null 2>&1; then
+  "$VENV_PY" -m ensurepip --upgrade
+fi
+"$VENV_PY" -m pip install --upgrade pip
+# CPU torch is enough for Docling tables and avoids the multi-gigabyte CUDA wheels.
+"$VENV_PY" -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+CONSTRAINTS="$PREFIX/deploy/torch-cpu-constraints.txt"
+"$VENV_PY" -m pip install -r "$PREFIX/requirements.txt" -c "$CONSTRAINTS" \
+  --extra-index-url https://download.pytorch.org/whl/cpu
+mkdir -p "$PREFIX/models/docling"
+"$PREFIX/app/.venv/bin/docling-tools" models download -o "$PREFIX/models/docling"
 
 export KONTUR_ROOT="$PREFIX"
 

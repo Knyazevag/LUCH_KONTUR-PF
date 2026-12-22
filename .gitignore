@@ -1,6 +1,7 @@
 # Recreated by the installer
 app/.venv/
 .venv/
+models/
 
 # Python bytecode
 __pycache__/
