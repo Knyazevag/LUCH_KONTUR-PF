@@ -1,0 +1,31 @@
+# Ubuntu 24.04 packages used by the live KONTUR-PF assistant.
+# Install: sudo apt-get install -y $(grep -v '^#' packages-apt.txt | grep -v '^$')
+
+# Python runtime for the recreated virtualenv
+python3
+python3-venv
+python3-pip
+
+# PDF text and scan OCR (rus+eng)
+poppler-utils
+poppler-data
+ocrmypdf
+tesseract-ocr
+tesseract-ocr-rus
+tesseract-ocr-eng
+tesseract-ocr-osd
+ghostscript
+unpaper
+pngquant
+jbig2dec
+
+# DjVu tools present on the live machine (djvutxt, ddjvu)
+djvulibre-bin
+
+# Present on the live machine; used by OCR/image helpers
+imagemagick
+
+# Launcher, health wait, browser
+curl
+xdg-utils
+firefox

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=КОНТУР-ПФ
+Comment=Открыть локальный помощник КОНТУР-ПФ
+Exec=@KONTUR_ROOT@/scripts/open-assistant-ui.sh
+Icon=web-browser
+Terminal=false
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=GNOME;Unity;

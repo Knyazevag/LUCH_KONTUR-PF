@@ -1,0 +1,25 @@
+# Pinned from the live KONTUR assistant venv (Python 3.12).
+# Direct runtime imports: fastapi, uvicorn, jinja2, python-docx, openpyxl,
+# xlrd, python-multipart.
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+et_xmlfile==2.0.0
+fastapi==0.168.4
+h11==0.16.0
+idna==3.22
+Jinja2==3.1.6
+lxml==6.2.1
+MarkupSafe==3.0.4
+openpyxl==3.1.5
+opentelemetry-api==1.46.2
+pydantic==2.14.4
+pydantic_core==2.50.5
+python-docx==1.2.0
+python-multipart==0.0.37
+starlette==1.11.2
+typing_extensions==4.16.0
+typing-inspection==0.4.5
+uvicorn==0.58.0
+xlrd==2.0.2

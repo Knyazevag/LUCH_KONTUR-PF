@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>КОНТУР-ПФ</title>
+  <link rel="stylesheet" href="/static/assistant.css">
+</head>
+<body>
+  <header>
+    <div class="brand">КОНТУР-ПФ</div>
+    <div class="sub">Помощник руководителя</div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-title">Папка документов</div>
+      <input type="hidden" id="folder" name="folder" value="__all__">
+      <div id="folder-current" class="folder-current">Выбрано: Весь архив</div>
+      <div id="folder-tree" class="folder-tree" role="tree"></div>
+      <div class="sidebar-files-title">Файлы выбранной папки</div>
+      <div id="folder-files" class="folder-files"></div>
+    </aside>
+
+    <div class="workspace">
+      <section class="card">
+        <div class="template-row" id="template-row">
+          <button type="button" class="template-btn" data-template="summary">Обобщение</button>
+          <button type="button" class="template-btn" data-template="letter">Письмо</button>
+          <button type="button" class="template-btn" data-template="proposal">Предложение</button>
+          <button type="button" class="template-btn" data-template="note">Пояснительная записка</button>
+          <button type="button" class="template-btn" data-template="meeting">Тема и тезисы совещания</button>
+        </div>
+
+        <label for="query">Запрос</label>
+        <textarea id="query" name="query" rows="6" placeholder="Например: кратко резюмируй документы или подготовь письмо…"></textarea>
+
+        <div class="option-row">
+          <label class="think-row" for="think">
+            <input type="checkbox" id="think" name="think">
+            Глубокое мышление
+          </label>
+          <label class="think-row" for="sources">
+            <input type="checkbox" id="sources" name="sources">
+            Источники
+          </label>
+          <label class="think-row" for="article">
+            <input type="checkbox" id="article" name="article">
+            Статья
+          </label>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="ask-btn" class="primary">Подготовить проект</button>
+          <button type="button" id="index-btn">Индексировать новые документы</button>
+          <button type="button" id="reset-btn">Новый разговор</button>
+          <button type="button" id="export-btn" disabled>Экспорт в .docx</button>
+        </div>
+
+        <div class="tool-block">
+          <div class="tool-title">Связанные документы</div>
+          <div class="tool-row">
+            <select id="related-file"></select>
+          </div>
+          <div class="tool-center">
+            <button type="button" id="related-btn">Связи</button>
+          </div>
+        </div>
+        <div class="tool-block">
+          <div class="tool-title">Сравнить документы выбранной папки</div>
+          <div class="tool-row">
+            <select id="compare-left"></select>
+            <select id="compare-right"></select>
+          </div>
+          <div class="tool-center">
+            <button type="button" id="compare-btn">Сравнить</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" id="brief-btn">Сводка папки</button>
+          <button type="button" id="assign-btn">Поручения из протокола</button>
+        </div>
+        <div id="preindex" class="preindex" hidden>
+          <div class="tool-title">Проверка перед индексацией</div>
+          <pre id="preindex-text"></pre>
+          <button type="button" id="index-confirm">Начать индексацию</button>
+        </div>
+        <div class="tool-block">
+          <div class="tool-title">История проектов</div>
+          <div id="history-list" class="history-list"></div>
+        </div>
+        <div id="status" class="status" data-phase="{{ state.phase }}">
+          <div class="status-label">Статус</div>
+          <div id="status-text">{{ state.message }}</div>
+          <div class="bar"><div id="status-fill" class="fill" style="width: {% if state.total %}{{ (100 * state.current / state.total)|int }}{% else %}0{% endif %}%"></div></div>
+        </div>
+      </section>
+
+      <section class="card" id="result-card">
+        <h2>Проект</h2>
+        <div id="dialog-note" class="sources">{% if reply.query %}Можно уточнить предыдущий ответ. Чтобы начать заново, нажмите «Новый разговор».{% endif %}</div>
+        <pre id="reply">{% if reply.text %}{{ reply.text }}{% else %}Здесь появится текст ответа.{% endif %}</pre>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const statusBox = document.getElementById("status");
+    const statusText = document.getElementById("status-text");
+    const statusFill = document.getElementById("status-fill");
+    const indexBtn = document.getElementById("index-btn");
+    const askBtn = document.getElementById("ask-btn");
+    const exportBtn = document.getElementById("export-btn");
+    const replyEl = document.getElementById("reply");
+    const dialogNote = document.getElementById("dialog-note");
+    const folderEl = document.getElementById("folder");
+    const resetBtn = document.getElementById("reset-btn");
+    const treeEl = document.getElementById("folder-tree");
+    let lastText = {{ reply.text|tojson }};
+    let lastFolder = {{ (reply.folder or "__all__")|tojson }};
+    let pollTimer = null;
+
+    function selectedFolder() {
+      return folderEl.value || "__all__";
+    }
+
+    function setSelectedFolder(value, label) {
+      const next = value || "__all__";
+      const changed = next !== selectedFolder();
+      folderEl.value = next;
+      document.getElementById("folder-current").textContent = "Выбрано: " + (label || "Весь архив");
+      if (changed && lastText && next !== lastFolder) {
+        startNewConversation();
+      }
+      renderTreeSelection();
+      renderSelectedFiles();
+      loadCompareFiles();
+    }
+
+    function renderTreeSelection() {
+      treeEl.querySelectorAll(".tree-node").forEach((node) => {
+        node.classList.toggle("selected", node.getAttribute("data-path") === selectedFolder());
+      });
+    }
+
+    let treeData = null;
+    let treeStamp = "";
+
+    function findTreeNode(item, path) {
+      if (!item) return null;
+      if (item.path === path) return item;
+      for (const child of item.children || []) {
+        const found = findTreeNode(child, path);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function renderSelectedFiles() {
+      const box = document.getElementById("folder-files");
+      box.innerHTML = "";
+      const node = findTreeNode(treeData, selectedFolder());
+      const files = [];
+      function collect(item) {
+        (item.files || []).forEach((file) => files.push(file));
+        (item.children || []).forEach(collect);
+      }
+      if (node) collect(node);
+      if (!files.length) {
+        const empty = document.createElement("div");
+        empty.className = "folder-file";
+        empty.textContent = "В этой папке нет файлов.";
+        box.appendChild(empty);
+        return;
+      }
+      files.forEach((file) => {
+        const row = document.createElement("div");
+        row.className = "folder-file";
+        row.textContent = file.name;
+        box.appendChild(row);
+      });
+    }
+
+    function renderTreeNode(item, depth) {
+      const wrap = document.createElement("div");
+      wrap.className = "tree-branch";
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "tree-node";
+      row.setAttribute("data-path", item.path);
+      row.setAttribute("role", "treeitem");
+      row.style.paddingLeft = (10 + depth * 16) + "px";
+      const twist = document.createElement("span");
+      twist.className = "tree-twist";
+      const hasKids = (item.children && item.children.length) || (item.files && item.files.length);
+      twist.textContent = hasKids ? "▾" : "";
+      const name = document.createElement("span");
+      name.className = "tree-name";
+      name.textContent = item.name;
+      row.appendChild(twist);
+      row.appendChild(name);
+      row.addEventListener("click", () => setSelectedFolder(item.path, item.name));
+      wrap.appendChild(row);
+      if (hasKids) {
+        const kids = document.createElement("div");
+        kids.className = "tree-children";
+        (item.children || []).forEach((child) => kids.appendChild(renderTreeNode(child, depth + 1)));
+        (item.files || []).forEach((file) => {
+          const fileRow = document.createElement("div");
+          fileRow.className = "tree-file";
+          fileRow.style.paddingLeft = (28 + depth * 16) + "px";
+          fileRow.textContent = file.name;
+          kids.appendChild(fileRow);
+        });
+        wrap.appendChild(kids);
+        twist.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const closed = kids.hidden;
+          kids.hidden = !closed;
+          twist.textContent = closed ? "▾" : "▸";
+        });
+      }
+      return wrap;
+    }
+
+    async function loadTree(keepSelection) {
+      const res = await fetch("/api/tree");
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Не удалось открыть дерево папок");
+      }
+      const stamp = JSON.stringify(data);
+      if (keepSelection && stamp === treeStamp) return;
+      treeStamp = stamp;
+      treeData = data;
+      const previous = keepSelection ? selectedFolder() : "__all__";
+      treeEl.innerHTML = "";
+      treeEl.appendChild(renderTreeNode(data, 0));
+      const node = findTreeNode(data, previous);
+      if (node) setSelectedFolder(node.path, node.name);
+      else setSelectedFolder("__all__", "Весь архив");
+      renderSelectedFiles();
+    }
+
+    function renderStatus(state) {
+      statusBox.dataset.phase = state.phase || "idle";
+      const counts = "В индексе: " + (state.files || 0) + " файл(ов), фрагментов: " + (state.chunks || 0) + ".";
+      const msg = (state.message || "").trim();
+      statusText.textContent = msg ? (msg + " " + counts) : counts;
+      let pct = 0;
+      if (state.running && state.total) pct = Math.round(100 * state.current / state.total);
+      else if (state.phase === "done") pct = 100;
+      statusFill.style.width = pct + "%";
+      indexBtn.disabled = !!state.running;
+    }
+
+    async function refreshStatus() {
+      const res = await fetch("/api/status");
+      const state = await res.json();
+      renderStatus(state);
+      if (state.running) {
+        pollTimer = setTimeout(refreshStatus, 700);
+      }
+      return state;
+    }
+
+    const TEMPLATES = {
+      summary: "Подготовь обобщение документов выбранной папки: основные темы, выводы и что требует внимания.",
+      letter: "Подготовь проект письма по документам выбранной папки: адресат, повод, суть и предлагаемые формулировки.",
+      proposal: "Подготовь предложение по документам выбранной папки: цель, обоснование, варианты и рекомендуемый вариант.",
+      note: "Подготовь пояснительную записку по документам выбранной папки: основание, факты, оценка и выводы.",
+      meeting: "Подготовь тему и тезисы совещания по документам выбранной папки: тема, вопросы для обсуждения и краткие тезисы."
+    };
+
+    document.querySelectorAll(".template-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const text = TEMPLATES[btn.getAttribute("data-template")];
+        if (text) document.getElementById("query").value = text;
+      });
+    });
+
+    function showProject(text, note) {
+      lastText = text || "";
+      replyEl.textContent = lastText || "Пустой ответ.";
+      dialogNote.textContent = note || "";
+      exportBtn.disabled = !lastText;
+    }
+
+    async function loadHistory() {
+      const res = await fetch("/api/history");
+      const data = await res.json();
+      const box = document.getElementById("history-list");
+      box.innerHTML = "";
+      (data.items || []).forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "history-item";
+        btn.textContent = (item.saved_at || "") + " · " + (item.folder === "__all__" ? "Весь архив" : item.folder) + " · " + (item.query || "");
+        btn.addEventListener("click", async () => {
+          const one = await fetch("/api/history/" + encodeURIComponent(item.id));
+          const full = await one.json();
+          if (!one.ok) return;
+          document.getElementById("query").value = full.query || "";
+          showProject(full.text || "", "Открыт сохранённый проект от " + (full.saved_at || ""));
+          statusText.textContent = "Проект готов. Можно экспортировать в .docx.";
+        });
+        box.appendChild(btn);
+      });
+    }
+
+    async function loadCompareFiles() {
+      const folder = document.getElementById("folder").value;
+      const res = await fetch("/api/folder-files?folder=" + encodeURIComponent(folder));
+      const data = await res.json();
+      ["compare-left", "compare-right"].forEach((id, idx) => {
+        const sel = document.getElementById(id);
+        sel.innerHTML = "";
+        (data.files || []).forEach((file, i) => {
+          const opt = document.createElement("option");
+          opt.value = file.path;
+          opt.textContent = file.name;
+          sel.appendChild(opt);
+        });
+        if (sel.options.length > idx) sel.selectedIndex = idx;
+      });
+      const related = document.getElementById("related-file");
+      related.innerHTML = "";
+      (data.files || []).forEach((file) => {
+        const opt = document.createElement("option");
+        opt.value = file.path;
+        opt.textContent = file.name;
+        related.appendChild(opt);
+      });
+    }
+
+    async function runFolderAction(url, pending) {
+      statusText.textContent = pending;
+      const body = new FormData();
+      body.set("folder", document.getElementById("folder").value);
+      const res = await fetch(url, { method: "POST", body });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Не удалось выполнить действие");
+      showProject(data.text || "", "");
+      statusText.textContent = "Проект готов. Можно экспортировать в .docx.";
+      await loadHistory();
+    }
+
+    indexBtn.addEventListener("click", async () => {
+      indexBtn.disabled = true;
+      statusText.textContent = "Проверяю новые файлы…";
+      try {
+        const res = await fetch("/api/index/preview");
+        const data = await res.json();
+        const lines = [];
+        lines.push("Новые или изменённые файлы:");
+        (data.new_files || []).forEach((name) => lines.push("- " + name));
+        if (!(data.new_files || []).length) lines.push("- нет");
+        lines.push("Файлы, где не удалось получить текст или OCR:");
+        (data.ocr_failed || []).forEach((name) => lines.push("- " + name));
+        if (!(data.ocr_failed || []).length) lines.push("- нет");
+        document.getElementById("preindex-text").textContent = lines.join("\\n");
+        document.getElementById("preindex").hidden = false;
+        statusText.textContent = "Проверка перед индексацией готова.";
+      } catch (err) {
+        statusText.textContent = "Ошибка: " + err.message;
+      } finally {
+        indexBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("index-confirm").addEventListener("click", async () => {
+      statusText.textContent = "Запуск индексации…";
+      await fetch("/api/index", { method: "POST" });
+      refreshStatus();
+    });
+
+    document.getElementById("compare-btn").addEventListener("click", async () => {
+      try {
+        const body = new FormData();
+        body.set("folder", document.getElementById("folder").value);
+        body.set("left", document.getElementById("compare-left").value);
+        body.set("right", document.getElementById("compare-right").value);
+        const res = await fetch("/api/compare", { method: "POST", body });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Не удалось сравнить");
+        showProject(data.text || "", "");
+        statusText.textContent = "Проект готов. Можно экспортировать в .docx.";
+        await loadHistory();
+      } catch (err) {
+        statusText.textContent = "Ошибка: " + err.message;
+      }
+    });
+
+    document.getElementById("related-btn").addEventListener("click", async () => {
+      try {
+        const body = new FormData();
+        body.set("folder", document.getElementById("folder").value);
+        body.set("file", document.getElementById("related-file").value);
+        const res = await fetch("/api/related", { method: "POST", body });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Не удалось найти связи");
+        showProject(data.text || "", "");
+        statusText.textContent = "Проект готов. Можно экспортировать в .docx.";
+      } catch (err) {
+        statusText.textContent = "Ошибка: " + err.message;
+      }
+    });
+
+    document.getElementById("brief-btn").addEventListener("click", async () => {
+      try { await runFolderAction("/api/folder-brief", "Готовлю сводку папки…"); }
+      catch (err) { statusText.textContent = "Ошибка: " + err.message; }
+    });
+    document.getElementById("assign-btn").addEventListener("click", async () => {
+      try { await runFolderAction("/api/assignments", "Готовлю черновик поручений…"); }
+      catch (err) { statusText.textContent = "Ошибка: " + err.message; }
+    });
+
+    askBtn.addEventListener("click", async () => {
+      const query = document.getElementById("query").value.trim();
+      const folder = document.getElementById("folder").value;
+      if (!query) {
+        statusText.textContent = "Введите текст запроса.";
+        return;
+      }
+      askBtn.disabled = true;
+      exportBtn.disabled = true;
+      statusBox.dataset.phase = "ask";
+      statusText.textContent = "Готовлю черновик по выбранной папке…";
+      try {
+        const body = new FormData();
+        body.set("query", query);
+        body.set("folder", folder);
+        body.set("think", document.getElementById("think").checked ? "true" : "false");
+        body.set("sources", document.getElementById("sources").checked ? "true" : "false");
+        body.set("article", document.getElementById("article").checked ? "true" : "false");
+        const res = await fetch("/api/ask", { method: "POST", body });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Не удалось получить ответ");
+        }
+        lastText = data.text || "";
+        lastFolder = folder;
+        replyEl.textContent = lastText || "Пустой ответ.";
+        dialogNote.textContent = data.continued
+          ? "Ответ продолжает предыдущий разговор. Чтобы начать заново, нажмите «Новый разговор»."
+          : "Можно задать уточняющий вопрос. Чтобы начать заново, нажмите «Новый разговор».";
+        exportBtn.disabled = !lastText;
+        statusBox.dataset.phase = "done";
+        statusText.textContent = "Проект готов. Можно экспортировать в .docx.";
+        statusFill.style.width = "100%";
+        loadHistory();
+      } catch (err) {
+        statusBox.dataset.phase = "error";
+        statusText.textContent = "Ошибка: " + err.message;
+      } finally {
+        askBtn.disabled = false;
+      }
+    });
+
+    exportBtn.addEventListener("click", async () => {
+      if (!lastText) return;
+      const body = new FormData();
+      body.set("text", lastText);
+      body.set("query", document.getElementById("query").value);
+      body.set("folder", document.getElementById("folder").value);
+      const res = await fetch("/api/export.docx", { method: "POST", body });
+      if (!res.ok) {
+        statusBox.dataset.phase = "error";
+        statusText.textContent = "Не удалось сохранить .docx";
+        return;
+      }
+      const blob = await res.blob();
+      const disp = res.headers.get("Content-Disposition") || "";
+      const match = /filename=\"([^\"]+)\"/.exec(disp);
+      const name = match ? match[1] : "kontur_chernovik.docx";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+      statusText.textContent = "Файл .docx сохранён: " + name;
+    });
+
+    async function startNewConversation() {
+      await fetch("/api/reset", { method: "POST" });
+      lastText = "";
+      replyEl.textContent = "Здесь появится текст ответа.";
+      dialogNote.textContent = "";
+      exportBtn.disabled = true;
+    }
+
+    resetBtn.addEventListener("click", startNewConversation);
+
+    if (lastText) exportBtn.disabled = false;
+    loadTree(false).catch((err) => {
+      statusText.textContent = "Ошибка: " + err.message;
+    });
+    loadHistory();
+    loadCompareFiles();
+    setInterval(() => {
+      loadTree(true).catch((err) => {
+        statusText.textContent = "Ошибка: " + err.message;
+      });
+    }, 2000);
+    refreshStatus();
+  </script>
+</body>
+</html>

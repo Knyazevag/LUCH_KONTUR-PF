@@ -1,0 +1,36 @@
+# Recreated by the installer
+app/.venv/
+.venv/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Office documents stay on the target machine
+archive/**
+!archive/.gitkeep
+
+# Live index, OCR cache, embeddings, project history
+index/**
+!index/.gitkeep
+!index/ocr_cache/
+index/ocr_cache/**
+!index/ocr_cache/.gitkeep
+
+# Generated drafts
+exports/**
+!exports/.gitkeep
+
+# Runtime logs
+logs/**
+!logs/.gitkeep
+
+# Secrets and local editor state
+.env
+.env.*
+*.pem
+id_rsa
+id_ed25519
+.ssh/
+.cursor/
